@@ -1,0 +1,278 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  username  String?  @unique
+  name      String?
+  avatar    String?
+  
+  // Authentication
+  emailVerified DateTime?
+  hashedPassword String?
+  
+  // Profile
+  bio       String?
+  timezone  String   @default("UTC")
+  language  String   @default("en")
+  
+  // ADHD-specific preferences
+  focusSessionDuration     Int @default(25) // minutes
+  breakDuration           Int @default(5) // minutes
+  longBreakDuration       Int @default(15) // minutes
+  sessionsUntilLongBreak  Int @default(4)
+  
+  // Notifications
+  emailNotifications Boolean @default(true)
+  pushNotifications  Boolean @default(true)
+  
+  // Subscription
+  subscriptionTier     SubscriptionTier @default(FREE)
+  subscriptionStatus   SubscriptionStatus @default(ACTIVE)
+  subscriptionEndsAt   DateTime?
+  
+  // Timestamps
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  lastActiveAt DateTime?
+  
+  // Relations
+  accounts     Account[]
+  sessions     Session[]
+  focusSessions FocusSession[]
+  tasks        Task[]
+  goals        Goal[]
+  aiCoachingSessions AICoachingSession[]
+  
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  
+  createdAt DateTime @default(now())
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("sessions")
+}
+
+model FocusSession {
+  id        String   @id @default(cuid())
+  userId    String
+  
+  // Session details
+  title       String
+  description String?
+  duration    Int // minutes
+  actualDuration Int? // minutes
+  
+  // Session type
+  type     FocusSessionType
+  category FocusSessionCategory
+  
+  // Status
+  status FocusSessionStatus
+  
+  // Productivity metrics
+  distractionCount     Int @default(0)
+  productivityRating   Int? // 1-5
+  energyLevel          Int? // 1-5
+  
+  // Timestamps
+  scheduledStartAt DateTime?
+  actualStartAt    DateTime?
+  actualEndAt      DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  
+  // Relations
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks  Task[]
+  
+  @@map("focus_sessions")
+}
+
+model Task {
+  id             String   @id @default(cuid())
+  userId         String
+  focusSessionId String?
+  goalId         String?
+  
+  // Task details
+  title       String
+  description String?
+  priority    TaskPriority @default(MEDIUM)
+  status      TaskStatus   @default(TODO)
+  
+  // Time tracking
+  estimatedMinutes Int?
+  actualMinutes    Int?
+  
+  // Timestamps
+  dueDate     DateTime?
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  focusSession FocusSession? @relation(fields: [focusSessionId], references: [id])
+  goal         Goal?        @relation(fields: [goalId], references: [id])
+  
+  @@map("tasks")
+}
+
+model Goal {
+  id     String @id @default(cuid())
+  userId String
+  
+  // Goal details
+  title       String
+  description String?
+  type        GoalType
+  status      GoalStatus @default(ACTIVE)
+  
+  // Progress tracking
+  targetValue    Float?
+  currentValue   Float @default(0)
+  unit           String?
+  
+  // Timestamps
+  targetDate DateTime?
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks Task[]
+  
+  @@map("goals")
+}
+
+model AICoachingSession {
+  id     String @id @default(cuid())
+  userId String
+  
+  // Session details
+  topic       String
+  question    String
+  response    String @db.Text
+  followUp    String? @db.Text
+  
+  // Metadata
+  model       String @default("gpt-4")
+  tokensUsed  Int
+  cost        Float
+  
+  // Timestamps
+  createdAt DateTime @default(now())
+  
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("ai_coaching_sessions")
+}
+
+// Enums
+enum SubscriptionTier {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  EXPIRED
+}
+
+enum FocusSessionType {
+  FOCUS
+  BREAK
+  LONG_BREAK
+  CUSTOM
+}
+
+enum FocusSessionCategory {
+  CODING
+  LEARNING
+  PLANNING
+  MEETING
+  OTHER
+}
+
+enum FocusSessionStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  INTERRUPTED
+  CANCELED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  COMPLETED
+  CANCELED
+}
+
+enum GoalType {
+  CAREER
+  LEARNING
+  HEALTH
+  FINANCIAL
+  PERSONAL
+  OTHER
+}
+
+enum GoalStatus {
+  ACTIVE
+  COMPLETED
+  PAUSED
+  CANCELED
+}
